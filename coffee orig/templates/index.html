@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>G Coffee – Next Month Prediction</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #fdfaf5; color: #3c2f2f; margin: 0; padding: 20px; line-height: 1.6; }
+    .container { max-width: 960px; margin: 0 auto; background: white; padding: 2rem; border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,0.07); }
+    h1 { color: #5d4037; text-align: center; margin-bottom: 1.5rem; }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1.2rem; }
+    label { font-weight: 600; color: #4a2c0d; display: block; margin-bottom: 0.4rem; }
+    input[type="text"], input[type="number"] { width: 100%; padding: 0.7rem; border: 1px solid #d7c2b0; border-radius: 6px; font-size: 1rem; }
+    input:focus { outline: none; border-color: #8d5524; box-shadow: 0 0 0 3px rgba(141,85,36,0.12); }
+    button { grid-column: 1 / -1; background: #8d5524; color: white; border: none; padding: 1rem; font-size: 1.1rem; border-radius: 8px; cursor: pointer; margin-top: 1rem; }
+    button:hover { background: #a16a3a; }
+    .result { margin-top: 2.5rem; padding: 1.6rem; background: #fff8f0; border-radius: 10px; border-left: 5px solid #8d5524; }
+    .prediction-big { font-size: 3rem; font-weight: bold; color: #5d4037; margin: 0.6rem 0; }
+    .error { color: #c0392b; background: #ffebee; padding: 1rem; border-radius: 6px; margin: 1rem 0; }
+    table { width: 100%; border-collapse: collapse; margin: 1.5rem 0; }
+    th, td { padding: 0.8rem; border: 1px solid #e0d0c0; text-align: left; }
+    th { background: #f5e9d9; color: #5d4037; }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin: 1.5rem 0; }
+    .stat-card { background: #fffaf0; padding: 1rem; border-radius: 8px; border: 1px solid #f0e0d0; text-align: center; }
+    .stat-value { font-size: 1.6rem; font-weight: bold; color: #8d5524; }
+    .note { font-size: 0.9rem; color: #666; text-align: center; margin-top: 2rem; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <h1>G Coffee Shop<br>Next Month Order Prediction</h1>
+
+  {% if not model_ready %}
+  <div class="error">
+    Model not loaded.<br>
+    Run train_svm.py first and make sure model/order_predictor_svm.pkl exists.
+  </div>
+  {% endif %}
+
+  <form method="POST">
+    <div class="form-grid">
+      <div style="grid-column: 1 / -1;">
+        <label for="user_id">User ID (auto-fills if found)</label>
+        <input type="text" name="user_id" value="{{ user_id }}" placeholder="e.g. 1">
+      </div>
+
+      <div><label>Orders last month</label><input type="number" step="1" min="0" name="orders_last_month" value="{{ form_data.orders_last_month|default(0) }}"></div>
+      <div><label>Orders 2 months ago</label><input type="number" step="1" min="0" name="orders_2m_ago" value="{{ form_data.orders_2m_ago|default(0) }}"></div>
+      <div><label>Orders 3 months ago</label><input type="number" step="1" min="0" name="orders_3m_ago" value="{{ form_data.orders_3m_ago|default(0) }}"></div>
+      <div><label>3-month rolling mean</label><input type="number" step="0.1" min="0" name="rolling_mean_3m" value="{{ form_data.rolling_mean_3m|default(0) }}"></div>
+      <div><label>3-month rolling std</label><input type="number" step="0.1" min="0" name="rolling_std_3m" value="{{ form_data.rolling_std_3m|default(0) }}"></div>
+      <div><label>Lifetime avg orders/month</label><input type="number" step="0.1" min="0" name="user_lifetime_avg" value="{{ form_data.user_lifetime_avg|default(0) }}"></div>
+      <div><label>Months active so far</label><input type="number" step="1" min="1" name="months_active_so_far" value="{{ form_data.months_active_so_far|default(1) }}"></div>
+      <div><label>Current month (1–12)</label><input type="number" min="1" max="12" name="month_of_year" value="{{ form_data.month_of_year|default(2) }}"></div>
+      <div><label>Lifetime Satisfaction Rate (%)</label><input type="number" step="0.1" min="0" max="100" name="lifetime_satisfaction_rate" value="{{ form_data.lifetime_satisfaction_rate|default(72) }}"></div>
+    </div>
+
+    <button type="submit">Predict Next Month</button>
+  </form>
+
+  {% if error %}
+    <div class="error">{{ error }}</div>
+  {% endif %}
+
+  {% if prediction is not none %}
+    <div class="result">
+      <h2>Prediction</h2>
+      <div class="prediction-big">{{ prediction }}</div>
+      <p>estimated orders next month</p>
+
+      {% if recent_history %}
+        <h3>Recent order history</h3>
+        <table>
+          <tr><th>Month</th><th>Orders</th></tr>
+          {% for row in recent_history %}
+            <tr><td>{{ row.month }}</td><td>{{ row.orders }}</td></tr>
+          {% endfor %}
+        </table>
+
+        <div class="stats-grid">
+          <div class="stat-card"><div>Avg</div><div class="stat-value">{{ recent_stats.avg_recent }}</div></div>
+          <div class="stat-card"><div>Max</div><div class="stat-value">{{ recent_stats.max_recent }}</div></div>
+          <div class="stat-card"><div>Total</div><div class="stat-value">{{ recent_stats.total_orders_shown }}</div></div>
+          <div class="stat-card"><div>Months</div><div class="stat-value">{{ recent_stats.months_shown }}</div></div>
+          <div class="stat-card"><div>Satisfaction</div><div class="stat-value">{{ recent_stats.satisfaction_rate|default('N/A') }}%</div></div>
+        </div>
+      {% endif %}
+    </div>
+  {% endif %}
+
+  <div class="note">
+    Current date: February 22, 2026 • Linear SVM Regression • Satisfaction is synthetic
+  </div>
+</div>
+
+</body>
+</html>
